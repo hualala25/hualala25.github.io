@@ -39,7 +39,7 @@ alloy.roughness=.38;
 const chrome = new T.MeshStandardMaterial({color:0xe2e7eb,metalness:1,roughness:.1});
 const seal = new T.MeshStandardMaterial({color:0x38434a,roughness:.76});
 const clear = new T.MeshPhysicalMaterial({color:0xffffff,roughness:.035,transmission:.985,attenuationColor:0xb3d9db,attenuationDistance:.85,thickness:.085,ior:1.49,clearcoat:1,envMapIntensity:1.25});
-const water = new T.MeshPhysicalMaterial({color:0x94cce7,roughness:.12,metalness:.13,clearcoat:1});
+const water = new T.MeshPhysicalMaterial({color:0xcfdee0,roughness:.09,transmission:.91,thickness:.08,ior:1.333});
 const hose = new T.MeshPhysicalMaterial({color:0xd2edff,roughness:.075,transparent:true,opacity:.34,depthWrite:false,clearcoat:1});
 const parts=Array.from({length:6},()=>{const group=new T.Group();scene.add(group);return group});
 const [base,shell,inlet,a,b,valve]=parts;
@@ -148,59 +148,47 @@ for(let k=-4;k<=4;k++){
   mesh(valve,new T.BoxGeometry(.005,.003,length),alloy,offset,-.428,.22);
 }
 const nut=mesh(valve,new T.CylinderGeometry(.158,.158,.09,6),alloy,0,0,-.28);nut.rotation.x=Math.PI/2;
-// Tube UV.x follows the centreline, so the highlights follow every bend.
-const flowClock={value:0};
-function flowingWater(group,points,radius,steps=64,bands=4){
-  const material=new T.ShaderMaterial({
-    uniforms:{clock:flowClock,bands:{value:bands}},
-    vertexShader:`varying vec2 coord;
-      void main(){coord=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`uniform float clock,bands;varying vec2 coord;
-      void main(){float p=coord.x*bands-clock*1.45;
-        float crest=pow(.5+.5*cos(6.28318*p),7.);
-        float sheen=pow(.5+.5*cos(6.28318*(coord.y*2.+.12*sin(p*5.))),4.);
-        vec3 ink=mix(vec3(.016,.31,.54),vec3(.14,.79,.94),sheen*.8+.18);
-        gl_FragColor=vec4(mix(ink,vec3(.85,1.,1.),crest*(.44+.56*sheen)),1.);
-        #include <colorspace_fragment>
-      }`
-  });
-  return tube(group,points,radius,material,steps);
+const liquid=new T.MeshPhysicalMaterial({
+  color:0xf5fcfb,roughness:.045,transmission:.97,thickness:.13,
+  ior:1.333,attenuationColor:0x99cbd0,attenuationDistance:1.4,envMapIntensity:1.45
+});
+function flowingWater(group,points,radius,steps=64){
+  return tube(group,points,radius,liquid,steps);
 }
 const incoming=[[-.8,1.31,-.24],[-.57,1.31,-.24],[-.36,1.2,-.24],[-.27,1.03,-.24],[-.24,.88,-.24],[-.08,.68,-.24],[-.06,.48,-.24]];
 flowingWater(inlet,incoming,.055,75,5);
 tube(inlet,incoming.slice(0,5),.077,hose);
-const volume=slab(inlet,0,-.09,0,.472,1.13,.96,.055,new T.MeshPhysicalMaterial({color:0x68c5df,transparent:true,opacity:.38,clearcoat:1,roughness:.11,depthWrite:false}));
-for(const [index,g] of [a,b].entries()){
-  const path=[];
-  for(let k=0;k<=224;k++){const t=k/224,angle=(index?1-t:t)*Math.PI*16;path.push([.39*Math.cos(angle),index?.94-1.88*t:-.94+1.88*t,.39*Math.sin(angle)])}
-  flowingWater(g,path,.037,400,12);
-}
+const volume=slab(inlet,0,-.09,0,.472,1.13,.96,.055,new T.MeshPhysicalMaterial({color:0xe2f2f1,transmission:.93,thickness:.48,ior:1.333,roughness:.055}));
 const bridges=new T.Group();scene.add(bridges);
 for(const path of [
   [[-.72,-.88,0],[-.55,-1.18,.19],[.11,-1.18,.17],[.21,-.94,0]],
   [[.21,.94,0],[.37,1.18,.05],[.92,1.18,.05],[1.12,.94,0]],
   [[1.12,-.94,0],[.97,-1.2,.39],[-.65,-1.18,.43],[-1,-.88,.42],[-1,-.59,.39]]
 ]){flowingWater(bridges,path,.041,70,6);tube(bridges,path,.054,hose)}
-const jet=flowingWater(valve,[[0,-.43,.22],[.002,-.55,.22],[-.002,-.7,.219],[0,-.83,.22]],.038,40,3);
-const impact=new T.Group();valve.add(impact);impact.position.set(0,-.829,.22);
-const rippleMaterial=new T.MeshBasicMaterial({color:0x7bd9ef,transparent:true,opacity:.7,depthWrite:false});
-const ripples=Array.from({length:3},()=>ring(impact,0,0,0,1,.024,rippleMaterial.clone()));
-const drops=new T.InstancedMesh(new T.SphereGeometry(.012,8,6),water,26);impact.add(drops);
-const droplet=new T.Object3D();
-function animateFlow(time,s){
-  flowClock.value=time;
-  bridges.visible=s<.06||s>5.94;
-  impact.visible=bridges.visible;
-  volume.scale.y=.99+.01*Math.sin(time*2);
-  jet.scale.x=.95+.05*Math.sin(time*12);
-  ripples.forEach((r,i)=>{const phase=(time*1.3+i/3)%1;r.scale.setScalar(.035+.19*phase);r.material.opacity=.76*(1-phase)});
-  for(let i=0;i<drops.count;i++){
-    const phase=(time*(1.6+(i%4)*.17)+i*.618)%1,angle=i*2.4;
-    const reach=(.09+(i%7)*.018)*phase;
-    droplet.position.set(Math.cos(angle)*reach,.38*phase*(1-phase),Math.sin(angle)*reach);
-    droplet.scale.setScalar(.8*(1-phase)+.19);droplet.updateMatrix();drops.setMatrixAt(i,droplet.matrix);
+// Falling liquid accelerates and narrows. A travelling disturbance bends the
+// surface normals, so that motion is visible in the reflected studio lights.
+const jetLength=.41,jetGeometry=new T.CylinderGeometry(1,1,1,40,36,true);
+const jet=mesh(valve,jetGeometry,liquid,0,-.425,.22);
+const jetPositions=jetGeometry.attributes.position;
+const rest=jetPositions.array.slice();
+function deformJet(time){
+  for(let i=0;i<rest.length;i+=3){
+    const x=rest[i],z=rest[i+2],depth=.5-rest[i+1],theta=Math.atan2(z,x);
+    const travel=depth*8.2-time*5.7;
+    const disturbance=.042*Math.sin(travel+theta*3)+.019*Math.cos(travel*1.73-theta*5);
+    const radius=.067/Math.pow(1+depth*4,.25)*(1+depth*disturbance);
+    jetPositions.array[i]=x*radius+.0028*depth*Math.sin(travel);
+    jetPositions.array[i+1]=-depth*jetLength;
+    jetPositions.array[i+2]=z*radius+.0021*depth*Math.cos(travel*1.39);
   }
-  drops.instanceMatrix.needsUpdate=true;
+  jetPositions.needsUpdate=true;jetGeometry.computeVertexNormals();
+}
+const wetGeometry=new T.CircleGeometry(.148,64);
+const wet=mesh(valve,wetGeometry,liquid,0,-.831,.22);
+wet.rotation.x=-Math.PI/2;wet.scale.y=.78;
+function animateFlow(time,s){
+  bridges.visible=s<.06||s>5.94;wet.visible=bridges.visible;
+  deformJet(time);volume.scale.y=.998+.002*Math.sin(time*1.91);
 }
 
 const pad=document.createElement('canvas');pad.width=pad.height=128;const ctx=pad.getContext('2d');const fade=ctx.createRadialGradient(64,64,1,64,64,64);fade.addColorStop(0,'rgba(48,67,80,.36)');fade.addColorStop(1,'rgba(48,67,80,0)');ctx.fillStyle=fade;ctx.fillRect(0,0,128,128);const shadow=mesh(base,new T.PlaneGeometry(5,3.4),new T.MeshBasicMaterial({map:new T.CanvasTexture(pad),transparent:true,depthWrite:false}),.16,-1.7,.04);shadow.rotation.x=-Math.PI/2;
