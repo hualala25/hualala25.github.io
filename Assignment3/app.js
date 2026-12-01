@@ -15,19 +15,30 @@ function model(){
 const renderer=new T.WebGLRenderer({canvas:$('view'),alpha:true,antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 const scene=new T.Scene(),camera=new T.OrthographicCamera(),studio=new T.Scene();
 studio.background=new T.Color(0x67747d);
-const wash=document.createElement('canvas');wash.width=8;wash.height=256;
-const brush=wash.getContext('2d'),gradient=brush.createLinearGradient(0,0,0,256);
-gradient.addColorStop(0,'#f4f5f5');gradient.addColorStop(.59,'#e6e9eb');gradient.addColorStop(1,'#c6ced3');
-brush.fillStyle=gradient;brush.fillRect(0,0,8,256);scene.background=new T.CanvasTexture(wash);scene.background.colorSpace=T.SRGBColorSpace;
-renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.06;
+const wash=document.createElement('canvas');wash.width=768;wash.height=512;
+const brush=wash.getContext('2d'),gradient=brush.createRadialGradient(494,164,6,460,200,525);
+gradient.addColorStop(0,'#faf9f5');gradient.addColorStop(.59,'#e5e9e9');gradient.addColorStop(1,'#b2bfc4');
+brush.fillStyle=gradient;brush.fillRect(0,0,768,512);scene.background=new T.CanvasTexture(wash);scene.background.colorSpace=T.SRGBColorSpace;
+renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.02;
 for(const [x,y,z,w,h,color] of [[-4,3,2,3,7,0xffffff],[4,1,2,1,6,0xffffff],[1,5,-4,5,4,0xffffff],[2,-2,-4,3,5,0x182229],[-3,0,-2,1.3,6,0x172027]]){let panel=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({color,side:T.DoubleSide}));panel.position.set(x,y,z);panel.lookAt(0,0,0);studio.add(panel)}
 const pm=new T.PMREMGenerator(renderer);scene.environment=pm.fromScene(studio).texture;pm.dispose();
-scene.add(new T.HemisphereLight(0xffffff,0xa9b7c1,1.6));const light=new T.DirectionalLight(0xffffff,2);light.position.set(-3,6,5);scene.add(light);
+scene.add(new T.HemisphereLight(0xffffff,0x91a3ad,1.05));const light=new T.DirectionalLight(0xffffff,2);light.position.set(-3,6,5);scene.add(light);
 const plastic = new T.MeshPhysicalMaterial({color:0xf0ede6,roughness:.34,clearcoat:.28});
 const alloy = new T.MeshStandardMaterial({color:0xc7cdd0,metalness:.93,roughness:.24});
+// Directional micrograin breaks the softbox reflection across machined surfaces.
+const grainCanvas=document.createElement('canvas');
+grainCanvas.width=256;grainCanvas.height=128;
+const grainContext=grainCanvas.getContext('2d');
+for(let y=0;y<128;y++){
+  const level=Math.round(174+33*Math.sin(y*7.71)+18*Math.sin(y*2.13));
+  grainContext.fillStyle='rgb('+[level,level,level].join(',')+')';
+  grainContext.fillRect(0,y,256,1);
+}
+alloy.roughnessMap=new T.CanvasTexture(grainCanvas);
+alloy.roughness=.38;
 const chrome = new T.MeshStandardMaterial({color:0xe2e7eb,metalness:1,roughness:.1});
 const seal = new T.MeshStandardMaterial({color:0x38434a,roughness:.76});
-const clear = new T.MeshPhysicalMaterial({color:0xffffff,roughness:.055,transmission:.98,thickness:.055,ior:1.49,clearcoat:1,envMapIntensity:1.25});
+const clear = new T.MeshPhysicalMaterial({color:0xffffff,roughness:.035,transmission:.985,attenuationColor:0xb3d9db,attenuationDistance:.85,thickness:.085,ior:1.49,clearcoat:1,envMapIntensity:1.25});
 const water = new T.MeshPhysicalMaterial({color:0x94cce7,roughness:.12,metalness:.13,clearcoat:1});
 const hose = new T.MeshPhysicalMaterial({color:0xd2edff,roughness:.075,transparent:true,opacity:.34,depthWrite:false,clearcoat:1});
 const parts=Array.from({length:6},()=>{const group=new T.Group();scene.add(group);return group});
@@ -197,13 +208,14 @@ const origin=[[0,0,0],[0,0,0],[-1,.18,0],[-.18,0,0],[.73,0,0],[-1,-.59,.75]];
 const open=[[0,-.35,0],[0,2.35,-1.55],[-2,.35,0],[-.57,.44,0],[1.05,.44,0],[-1.75,-.7,1.45]];
 const focus=[null,null,2,3,4,5,null];
 return function draw(s,w,h,time){animateFlow(time,s);const i=Math.floor(s),j=Math.min(6,i+1),t=s-i,u=t*t*(3-2*t),mix=(a,b)=>a+(b-a)*u;
-function pose(k){const active=focus[k],expanded=k>0&&k<6;return {coords:expanded?open:origin,scale:k===1?6.9:active===null?4.65:active===5?1.8:3.65,center:active===null?[0,k===1?.55:0,0]:open[active],angle:[-.52,-.64,-.45,-.37,.39,-.55,-.52][k]}}
+function pose(k){const active=focus[k],expanded=k>0&&k<6;return {coords:expanded?open:origin,scale:k===1?6.9:active===null?4.65:active===5?1.28:3.35,center:active===null?[0,k===1?.55:0,0]:open[active],angle:[-.52,-.64,-.45,-.37,.39,-.55,-.52][k]}}
 const p=pose(i),q=pose(j),v=new T.Vector3(...p.center).lerp(new T.Vector3(...q.center),u);
+v.y-=mix(i===5?.29:0,j===5?.29:0);
 parts.forEach((g,n)=>{const xyz=p.coords[n].map((x,k)=>mix(x,q.coords[n][k]));g.position.set(...xyz);const size=k=>focus[k]===null||focus[k]===n?1:.001;g.scale.setScalar(mix(size(i),size(j)))});
 const angle=mix(p.angle,q.angle),mobile=w<700,span=mix(p.scale,q.scale)*(mobile?1.47:1),hw=span*w/h/2;
 camera.position.set(v.x+12*Math.sin(angle),v.y+3.5,v.z+12*Math.cos(angle));camera.lookAt(v);
 Object.assign(camera,{left:-hw*(mobile?1:1.32),right:hw*(mobile?1:.68),top:span*(mobile?.64:.5),bottom:-span*(mobile?.36:.5),near:.1,far:60});camera.updateProjectionMatrix();if(renderer.domElement.width!==Math.floor(w*renderer.getPixelRatio())||renderer.domElement.height!==Math.floor(h*renderer.getPixelRatio()))renderer.setSize(w,h,false);renderer.render(scene,camera);
-const active=focus[Math.round(s)],pin=$('pin');pin.hidden=active===null;if(active!==null){const a=parts[active].position.clone();a.x+=active===5?.15:.32;a.y+=.25;a.project(camera);pin.style.left=Math.max(8,Math.min(w-90,(a.x+1)*w/2))+'px';pin.style.top=(1-a.y)*h/2+'px';pin.textContent='— '+chapters[Math.round(s)][2]}
+const active=focus[Math.round(s)],pin=$('pin');pin.hidden=active===null;if(active!==null){const a=parts[active].position.clone();a.x+=active===5?.15:.32;a.y+=.25;a.project(camera);pin.style.left=Math.max(8,Math.min(w-90,(a.x+1)*w/2))+'px';pin.style.top=(1-a.y)*h/2+'px';pin.textContent=chapters[Math.round(s)][2]}
 }}
 let draw;try{draw=model()}catch(e){console.error(e);$('view').style.background='url(reference-preview.jpg) 72% 70% / auto 55% no-repeat';document.querySelector('.foot span').textContent='↓ 滚动阅读部件说明（3D 不可用）'}
 const motionPreference=matchMedia('(prefers-reduced-motion: reduce)');
