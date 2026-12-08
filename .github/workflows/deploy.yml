@@ -45,6 +45,8 @@ jobs:
             rsync -a --exclude '.gitkeep' Assignment4/ _site/Assignment4/
           fi
 
+          cp -R Assignment5 _site/Assignment5
+
           # 根路径索引页
           cp .github/placeholder/index.html _site/index.html
 
