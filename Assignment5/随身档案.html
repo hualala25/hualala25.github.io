@@ -766,7 +766,15 @@ function makePhone(){
  const sideKey=rounded(handset,.022,.12,.025,.009,alloy);sideKey.position.set(.318,.04,.034);
  for(const [key,txt,x,y,w] of [['up','▲',0,.28,.15],['down','▼',0,.09,.15],['ok','OK',0,.185,.15],['back','↩',.18,.292,.12],['left','◀',-.18,.185,.12],['right','▶',.18,.185,.12]]){
   let b=rounded(handset,w,.069,.015,.018,mat(key==='ok'?0xd8bcd1:0xe5d8df));b.position.set(x,y,.131);b.userData.control=key;
-  print(b,txt,w*.82,.051,0,0,.033,key==='ok'?'#d8bcd1':'#e5d8df','#463a4f');b.children.at(-1).userData.control=key
+  if(key==='ok') print(b,'OK',w*.82,.051,0,0,.033,'#d8bcd1','#463a4f');
+  else {
+   const outline=new THREE.Shape();
+   const points=key==='back'?[[-.027,0],[-.005,.021],[-.005,.009],[.014,.009],[.014,.022],[.025,.022],[.025,-.003],[-.005,-.003],[-.005,-.016]]:[[0,.015],[-.018,-.012],[.018,-.012]];
+   points.forEach(([x,y],i)=>i?outline.lineTo(x,y):outline.moveTo(x,y));outline.closePath();
+   const marking=mesh(new THREE.ShapeGeometry(outline),new THREE.MeshBasicMaterial({color:0x493c46,side:THREE.DoubleSide}),b);
+   marking.position.z=.032;marking.rotation.z=({left:Math.PI/2,right:-Math.PI/2,down:Math.PI})[key]||0;
+  }
+  b.children.at(-1).userData.control=key
  }
  for(let j=0;j<4;j++)for(let i=0;i<3;i++){let b=rounded(handset,.139,.061,.012,.018,ivory);b.position.set((i-1)*.177,-.002-j*.10,.132);print(b,'123456789*0#'[j*3+i],.063,.040,0,0,.03,'#f4e8d8','#655b67')}
  strap=new THREE.Group();handset.add(strap);strap.position.set(-.29,-.10,.09);tube(strap,[V(0,0,0),V(-.044,-.09,.015),V(-.047,-.27,.025),V(-.033,-.31,.028),V(-.016,-.17,.018),V(0,0,0)],.009,mat(0xb18c9c));
